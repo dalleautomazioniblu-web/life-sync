@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Life Sync</title>
+<link rel="icon" href="data:," />
+<meta name="theme-color" content="#0f172a">
+
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'Segoe UI',Tahoma,sans-serif;background:#0f172a;color:#fff;line-height:1.5;}
+  .container{max-width:450px;margin:0 auto;padding:20px;}
+  h1{text-align:center;font-size:2em;letter-spacing:1px;margin-bottom:20px;color:#22c55e;text-shadow:0 0 8px #22c55e,0 0 16px #14b8a6;}
+  h2{margin-top:30px;color:#38bdf8;border-bottom:1px solid #334155;padding-bottom:5px;}
+  input, select{width:100%;padding:12px 15px;margin:8px 0;border-radius:10px;border:none;outline:none;background:#1e293b;color:#fff;font-size:16px;}
+  button{width:100%;padding:15px;margin:10px 0;font-size:18px;border:none;border-radius:12px;background:linear-gradient(90deg,#22c55e,#14b8a6);color:white;cursor:pointer;transition:all 0.3s ease;}
+  button:hover{transform:scale(1.05);}
+  #tasks{max-height:300px;overflow-y:auto;margin-bottom:20px;}
+  .task{background:#1e293b;padding:12px 15px;margin:10px 0;border-radius:10px;display:flex;justify-content:space-between;align-items:center;font-size:16px;transition:0.4s;}
+  .task.completed{background:#065f46;text-decoration:line-through;color:#d1fae5;transform:scale(1.02);}
+  .task.notdone{background:#831843;text-decoration:line-through;color:#fcd5ce;transform:scale(0.98);}
+  .complete-btn{background:#22c55e;padding:5px 10px;border-radius:8px;cursor:pointer;font-size:14px;transition:0.3s;}
+  .complete-btn:hover{transform:scale(1.1);}
+  .feedback-btn{margin-left:10px;background:#38bdf8;padding:5px 10px;border-radius:8px;cursor:pointer;font-size:14px;}
+  .progress-container{background:#1e293b;border-radius:10px;overflow:hidden;margin:10px 0;}
+  .progress-bar{height:20px;background:#22c55e;width:0%;transition:0.5s;}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Life Sync</h1>
+
+  <!-- CONFIG INIZIALE OBIETTIVI -->
+  <div id="setupContainer">
+    <h2>Benvenuto! Imposta i tuoi obiettivi generali</h2>
+    <label>Bicchieri d'acqua al giorno:</label>
+    <input type="number" id="waterGoal" placeholder="es. 8" min="1" max="20">
+    <label>Allenamento (minuti):</label>
+    <input type="number" id="workoutGoal" placeholder="es. 60">
+    <label>Calorie target:</label>
+    <input type="number" id="calorieGoal" placeholder="es. 2500">
+    <label>Obiettivi extra (separati da virgola):</label>
+    <input type="text" id="extraGoals" placeholder="Meditazione, Studio, Camminata">
+    <button onclick="saveSetup()">Salva Obiettivi</button>
+  </div>
+
+  <!-- INPUT GIORNALIERO -->
+  <div id="dailyContainer" style="display:none;">
+    <h2>Inserisci ora di sveglia</h2>
+    <input type="time" id="wakeTimeInput">
+    <label>Inizio lavoro:</label>
+    <input type="time" id="workStartInput">
+    <label>Fine lavoro:</label>
+    <input type="time" id="workEndInput">
+    <button onclick="generatePlan()">Genera Piano Giornaliero</button>
+  </div>
+
+  <div class="progress-container">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+  <div id="tasks"></div>
+</div>
+
+<script>
+let totalTasks=0, completedTasks=0;
+let goals={};
+
+// ===== CONFIG INIZIALE =====
+function saveSetup(){
+  goals.water=parseInt(document.getElementById('waterGoal').value)||0;
+  goals.workout=parseInt(document.getElementById('workoutGoal').value)||0;
+  goals.calories=parseInt(document.getElementById('calorieGoal').value)||0;
+  goals.extra=document.getElementById('extraGoals').value.split(',').map(s=>s.trim()).filter(s=>s);
+  localStorage.setItem('lifeSyncGoals',JSON.stringify(goals));
+  document.getElementById('setupContainer').style.display='none';
+  document.getElementById('dailyContainer').style.display='block';
+  alert("Obiettivi salvati! Ogni giorno inserirai solo l'ora di sveglia.");
+}
+
+// Carico setup salvato se esiste
+window.onload=function(){
+  let saved=localStorage.getItem('lifeSyncGoals');
+  if(saved){
+    goals=JSON.parse(saved);
+    document.getElementById('setupContainer').style.display='none';
+    document.getElementById('dailyContainer').style.display='block';
+  }
+}
+
+// ===== GENERA PIANO =====
+function generatePlan(){
+  const wakeTime=document.getElementById('wakeTimeInput').value;
+  const workStart=document.getElementById('workStartInput').value;
+  const workEnd=document.getElementById('workEndInput').value;
+
+  if(!wakeTime){alert("Inserisci ora sveglia");return;}
+  const tasksDiv=document.getElementById('tasks');
+  tasksDiv.innerHTML='';
+  totalTasks=0; completedTasks=0;
+  updateProgress();
+
+  // ACQUA
+  const waterInterval=Math.floor((workStart?parseTime(workStart):parseTime('22:00') - parseTime(wakeTime))/goals.water)||1;
+  for(let i=1;i<=goals.water;i++){
+    addTask(tasksDiv,addMinutes(wakeTime,i*waterInterval),`Bevi bicchiere d'acqua ${i}/${goals.water}`);
+  }
+
+  // CALORIE
+  const mealTimes=[60,240,480]; 
+  const mealCalories=Math.floor(goals.calories/mealTimes.length);
+  mealTimes.forEach((t,i)=>{
+    addTask(tasksDiv,addMinutes(wakeTime,t),`Pasto ${i+1} - ${mealCalories} kcal`);
+  });
+
+  // ALLENAMENTO
+  if(goals.workout>0){
+    let workoutTime=workStart?subtractMinutes(workStart,goals.workout+30):addMinutes(wakeTime,300);
+    addTask(tasksDiv,workoutTime,`Allenamento ${goals.workout} minuti`);
+  }
+
+  // EXTRA
+  goals.extra.forEach((e,i)=>{
+    let t=60*(i+1);
+    addTask(tasksDiv,addMinutes(wakeTime,t),e);
+  });
+
+  alert("Piano giornaliero generato!");
+}
+
+// ===== TASK =====
+function addTask(container,timeStr,text){
+  totalTasks++;
+  const div=document.createElement('div');
+  div.className='task';
+  div.innerHTML=`<span>${timeStr} - ${text}</span>
+                 <button class="complete-btn" onclick="completeTask(this)">✔</button>
+                 <button class="feedback-btn" onclick="feedbackTask(this)">💬</button>`;
+  container.appendChild(div);
+
+  scheduleNotifications(timeStr,text);
+}
+
+function completeTask(btn){
+  const div=btn.parentElement;
+  div.classList.add('completed');
+  completedTasks++;
+  updateProgress();
+}
+
+function feedbackTask(btn){
+  const div=btn.parentElement;
+  const response=prompt("Come ti sei sentito? (es. energico, stanco, felice)");
+  if(response) div.querySelector('span').innerText+=` - Stato: ${response}`;
+}
+
+// ===== PROGRESS BAR =====
+function updateProgress(){
+  const bar=document.getElementById('progressBar');
+  bar.style.width=Math.floor((completedTasks/totalTasks)*100)+'%';
+}
+
+// ===== UTILITY TIME =====
+function parseTime(t){const p=t.split(':');return parseInt(p[0])*60+parseInt(p[1]);}
+function addMinutes(timeStr,mins){let total=parseTime(timeStr)+mins;let h=Math.floor(total/60)%24;let m=total%60;return `${('0'+h).slice(-2)}:${('0'+m).slice(-2)}`;}
+function subtractMinutes(timeStr,mins){let total=parseTime(timeStr)-mins;if(total<0) total+=1440;let h=Math.floor(total/60)%24;let m=total%60;return `${('0'+h).slice(-2)}:${('0'+m).slice(-2)}`;}
+
+// ===== NOTIFICHE PUSH =====
+function scheduleNotifications(timeStr,text){
+  if(!("Notification" in window)){ return; }
+  if(Notification.permission!=="granted"){ Notification.requestPermission(); }
+
+  const timesBefore=[30,15,10,5,0];
+  const now=new Date();
+  const [hour,min]=timeStr.split(':').map(Number);
+  const taskTime=new Date(now.getFullYear(),now.getMonth(),now.getDate(),hour,min);
+
+  timesBefore.forEach(m=>{
+    const notifyTime=new Date(taskTime.getTime()-m*60000);
+    const delay=notifyTime.getTime()-now.getTime();
+    if(delay>0){
+      setTimeout(()=>{ new Notification(text+(m>0?` fra ${m} min`:"")); },delay);
+    }
+  });
+}
+</script>
+</body>
+</html>
